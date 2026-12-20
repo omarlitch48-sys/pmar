@@ -48,6 +48,7 @@ public class SamsungTvClient {
     private static final String KEY_TOKEN_PREFIX = "tv_token_";
     private static final int TV_PORT_WSS = 8002;
     private static final String REMOTE_NAME = "AndroidRemote";
+
     private final SharedPreferences prefs;
     private final Listener listener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -144,7 +145,33 @@ public class SamsungTvClient {
             JSONObject msg = new JSONObject();
             msg.put("method", "ms.remote.control");
             msg.put("params", params);
-            sendJsonAsync(msg.toString());
+            final String inputMsg = msg.toString();
+
+            JSONObject endParams = new JSONObject();
+            endParams.put("TypeOfRemote", "SendInputEnd");
+
+            JSONObject endMsg = new JSONObject();
+            endMsg.put("method", "ms.remote.control");
+            endMsg.put("params", endParams);
+            final String endJson = endMsg.toString();
+
+            if (!isConnected()) {
+                connect(currentIp);
+                return;
+            }
+            sendExecutor.execute(() -> {
+                try {
+                    writeFrame(0x1, inputMsg.getBytes(StandardCharsets.UTF_8));
+                    Thread.sleep(150);
+                    writeFrame(0x1, endJson.getBytes(StandardCharsets.UTF_8));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException e) {
+                    connected = false;
+                    closeSocketQuietly();
+                    notifyStatus(Status.DISCONNECTED, "انقطع الاتصال — اضغط اتصال");
+                }
+            });
         } catch (Exception e) {
             notifyStatus(Status.ERROR, "خطأ في إرسال النص");
         }
@@ -153,9 +180,10 @@ public class SamsungTvClient {
     public void launchApp(String appId) {
         if (appId == null || appId.isEmpty()) return;
         try {
+            String actionType = "org.tizen.browser".equals(appId) ? "NATIVE_LAUNCH" : "DEEP_LINK";
             JSONObject data = new JSONObject();
             data.put("appId", appId);
-            data.put("action_type", "NATIVE_LAUNCH");
+            data.put("action_type", actionType);
 
             JSONObject params = new JSONObject();
             params.put("event", "ed.apps.launch");
