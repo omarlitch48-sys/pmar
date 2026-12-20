@@ -1,0 +1,92 @@
+name: Build Samsung TV Remote APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK 34 platform and build-tools
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          fi
+          if [ ! -f "$SDK_ROOT/platforms/android-34/android.jar" ] || [ ! -d "$SDK_ROOT/build-tools/34.0.0" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+          fi
+
+      - name: Compile, align, and sign APK
+        run: |
+          set -e
+          ANDROID_JAR="$SDK_ROOT/platforms/android-34/android.jar"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/34.0.0"
+
+          rm -rf build SamsungTVRemote.apk
+          mkdir -p build/gen build/classes build/dex
+
+          "$BUILD_TOOLS/aapt2" compile --dir res -o build/res.zip
+          "$BUILD_TOOLS/aapt2" link \
+            -o build/unaligned.apk \
+            -I "$ANDROID_JAR" \
+            --manifest AndroidManifest.xml \
+            --java build/gen \
+            build/res.zip \
+            --auto-add-overlay
+
+          javac --release 11 -encoding UTF-8 \
+            -classpath "$ANDROID_JAR" \
+            -d build/classes \
+            build/gen/com/omar/tvremote/R.java \
+            src/com/omar/tvremote/*.java
+
+          "$BUILD_TOOLS/d8" \
+            --min-api 24 \
+            --lib "$ANDROID_JAR" \
+            --output build/dex \
+            $(find build/classes -name '*.class')
+
+          jar uf build/unaligned.apk -C build/dex classes.dex
+
+          "$BUILD_TOOLS/zipalign" -f -p 4 build/unaligned.apk build/aligned.apk
+
+          keytool -genkeypair -v \
+            -keystore build/release.keystore \
+            -alias tvremote \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass tvremote123 \
+            -keypass tvremote123 \
+            -dname "CN=SamsungTVRemote,OU=Dev,O=Local,L=Cairo,S=Cairo,C=EG"
+
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks build/release.keystore \
+            --ks-pass pass:tvremote123 \
+            --key-pass pass:tvremote123 \
+            --out SamsungTVRemote.apk \
+            build/aligned.apk
+
+          "$BUILD_TOOLS/apksigner" verify --verbose SamsungTVRemote.apk
+          ls -lh SamsungTVRemote.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SamsungTVRemote-apk
+          path: SamsungTVRemote.apk
