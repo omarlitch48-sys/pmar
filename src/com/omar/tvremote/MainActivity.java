@@ -319,9 +319,30 @@ public class MainActivity extends Activity implements SamsungTvClient.Listener {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        // Volume column
-        LinearLayout volCol = makeRockerColumn("الصوت", "+", "KEY_VOLUP", "−", "KEY_VOLDOWN");
-        row.addView(volCol, weightedLp(1f, 0, 8));
+        // Volume slider column (iPhone Control Center style)
+        LinearLayout volCol = new LinearLayout(this);
+        volCol.setOrientation(LinearLayout.VERTICAL);
+        volCol.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        VerticalVolumeSlider volSlider = new VerticalVolumeSlider(this);
+        volSlider.setOnVolumeStepListener(delta -> {
+            haptic();
+            tvClient.sendKey(delta > 0 ? "KEY_VOLUP" : "KEY_VOLDOWN");
+        });
+        volCol.addView(volSlider, new LinearLayout.LayoutParams(dp(76), dp(185)));
+
+        TextView volHint = new TextView(this);
+        volHint.setText("اسحب للصوت");
+        volHint.setTextColor(TEXT_MUTED);
+        volHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        volHint.setGravity(Gravity.CENTER);
+        volHint.setPadding(0, dp(6), 0, 0);
+        volCol.addView(volHint);
+
+        LinearLayout.LayoutParams volColLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        volColLp.setMarginEnd(dp(10));
+        row.addView(volCol, volColLp);
 
         // Center Media controls
         LinearLayout mediaCol = new LinearLayout(this);
@@ -421,6 +442,13 @@ public class MainActivity extends Activity implements SamsungTvClient.Listener {
         row.addView(sendBtn, new LinearLayout.LayoutParams(dp(78), dp(44)));
 
         card.addView(row);
+
+        TextView kbHint = new TextView(this);
+        kbHint.setText("افتح مربع البحث على الشاشة الأول (يشتغل مع كيبورد سامسونج الأصلي)");
+        kbHint.setTextColor(TEXT_MUTED);
+        kbHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        kbHint.setPadding(0, dp(7), 0, 0);
+        card.addView(kbHint);
         return card;
     }
 
@@ -441,7 +469,7 @@ public class MainActivity extends Activity implements SamsungTvClient.Listener {
                 {"OmegaTube", "org.omegatube.app"},
                 {"YouTube Dummy", "RLG7q8qF4a.dummy"},
                 {"Kick", "KickLive01.Kick"},
-                {"YouTube الرسمي", "9Ur5IzDKqV.TizenYouTube"},
+                {"YouTube الرسمي", "111299001912"},
                 {"المتصفح", "org.tizen.browser"}
         };
 
